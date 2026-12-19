@@ -239,30 +239,70 @@ python scripts/profile_app.py
 
 ---
 
-## Ejecución con Docker
+## Construcción y ejecución con Docker
 
-1. Construya la imagen:
+El proyecto incluye un `Dockerfile` y un `.dockerignore` listos para construir una imagen reproducible y segura:
+
+- **Imagen base:** `python:3.11-slim`.
+- **Seguridad:** ejecuta el proceso con un usuario no privilegiado (`appuser`, UID `10001`).
+- **Contexto limpio:** `.dockerignore` excluye `.venv`, `__pycache__`, `.pytest_cache`, `.env`, `data/*.db` y `.git` para mantener la imagen liviana y sin datos locales.
+- **Persistencia:** crea el directorio `/app/data` con permisos para `appuser` donde se almacena la base SQLite.
+- **Salud integrada (`HEALTHCHECK`):** consulta `http://127.0.0.1:8000/salud` cada 30 segundos y expone el puerto `8000`.
+
+### 1. Construir la imagen del contenedor
+
+Desde la raíz del proyecto (`gestor-incidentes`), ejecute:
 
 ```bash
-docker build -t gestor-incidentes .
+docker build -t gestor-incidentes:latest .
 ```
 
-2. Ejecute el contenedor exponiendo el puerto `8000` y persistiendo la base SQLite en un volumen:
+Si necesita forzar una reconstrucción limpia sin usar caché de capas:
 
 ```bash
-docker run --rm -p 8000:8000 -v incidentes-data:/app/data gestor-incidentes
+docker build --no-cache -t gestor-incidentes:latest .
 ```
 
-Si desea inyectar variables desde su archivo local `.env`:
+Verifique que la imagen quedó creada:
 
 ```bash
-docker run --rm -p 8000:8000 --env-file .env -v incidentes-data:/app/data gestor-incidentes
+docker images gestor-incidentes
 ```
 
-3. Verifique que el contenedor responde correctamente:
+### 2. Ejecutar el contenedor
+
+Ejecución en primer plano (ideal para pruebas rápidas):
 
 ```bash
+docker run --rm -p 8000:8000 -v incidentes-data:/app/data gestor-incidentes:latest
+```
+
+Ejecución en segundo plano (`-d`) con nombre fijo y volumen persistente:
+
+```bash
+docker run -d --name gestor-incidentes -p 8000:8000 -v incidentes-data:/app/data gestor-incidentes:latest
+```
+
+Si desea pasar variables de entorno personalizadas desde `.env` (o con `-e`):
+
+```bash
+docker run -d --name gestor-incidentes -p 8000:8000 --env-file .env -v incidentes-data:/app/data gestor-incidentes:latest
+```
+
+### 3. Verificar, inspeccionar logs y detener el contenedor
+
+```bash
+# Comprobar estado y HEALTHCHECK del contenedor
+docker ps
+
+# Probar el endpoint de salud
 curl -s http://127.0.0.1:8000/salud
+
+# Ver logs estructurados en JSON
+docker logs -f gestor-incidentes
+
+# Detener y eliminar el contenedor (el volumen incidentes-data conserva los datos)
+docker stop gestor-incidentes && docker rm gestor-incidentes
 ```
 
 ---
